@@ -3,274 +3,353 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#192925">
   <title>Elsewhere</title>
-  <style>
-/* 页面配色、字体与基础布局。 */
-:root {
-  font: 16px/1.5 system-ui, "Microsoft YaHei", sans-serif;
-  color: #fcf1dc;
-  background: #192925;
-  color-scheme: dark;
-}
-* { box-sizing: border-box; }
-body { margin: 0; }
-main { width: min(1120px, 100% - 32px); margin: 28px auto; }
-header { margin-bottom: 16px; }
-h1 { font-size: clamp(1.65rem, 5vw, 2.6rem); line-height: 1.1; margin: 0 0 10px; }
-header p { margin: 0; color: #c9d5cb; }
-/* 给三维画布留出空间，让视角按钮定位在右下角。 */
-.viewport {
-  position: relative;
-  height: clamp(330px, 70vh, 760px);
-  overflow: hidden;
-  border-radius: 18px;
-  border: 1px solid #6f8578;
-  background: #314742;
-}
-a-scene { display: block; width: 100%; height: 100%; }
-a-scene canvas { touch-action: none; cursor: grab; }
-.view-tools { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
-#status { position: absolute; top: 10px; left: 12px; margin: 0; padding: 8px 12px; background: #192925; border-radius: 8px; }
-button {
-  font: inherit;
-  color: inherit;
-  background: #293d35;
-  border: 1px solid #748b7e;
-  border-radius: 8px;
-  padding: 8px 12px;
-  cursor: pointer;
-}
-button:hover:not(:disabled) { background: #40594c; }
-button:disabled { opacity: .55; cursor: default; }
-button:focus-visible, a:focus-visible { outline: 2px solid #ffbf83; outline-offset: 3px; }
-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-dialog { width: min(470px, 100% - 32px); border: 1px solid #859c8c; border-radius: 16px; padding: 24px; color: inherit; background: #23362e; }
-dialog::backdrop { background: #10201dd9; }
-dialog form { float: right; }
-dialog h2 { margin: 4px 0 18px; }
-dialog li + li { margin-top: 12px; }
-dialog a { color: #ffcd99; }
-@media (max-width: 480px) {
-  main { width: calc(100% - 20px); margin: 16px auto; }
-  .viewport { height: 61vh; min-height: 300px; }
-}
-  </style>
   <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
-
+  <style>
+    /* 让三维场景占满浏览器窗口。 */
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #3e484b; }
+    a-scene { display: block; width: 100%; height: 100%; }
+    a-scene canvas { touch-action: none; cursor: grab; }
+    a-scene canvas.is-dragging { cursor: grabbing; }
+    /* 左侧信息随开场进度出现；文字层不拦截拖动。 */
+    .profile {
+      position: fixed;
+      z-index: 2;
+      left: 6vw;
+      top: 50%;
+      width: min(30vw, 420px);
+      color: #fffaf0;
+      font-family: Georgia, "Times New Roman", serif;
+      pointer-events: none;
+      visibility: hidden;
+      opacity: 0;
+    }
+    .profile h1 {
+      margin: 0 0 clamp(16px, 4vh, 38px);
+      font-size: clamp(2rem, 6vw, 6.2rem);
+      font-weight: 700;
+      line-height: .96;
+      letter-spacing: -.055em;
+    }
+    .profile .label {
+      margin: 0 0 7px;
+      font-size: clamp(.88rem, 1.6vw, 1.2rem);
+      font-weight: 700;
+    }
+    .profile .bio {
+      max-width: 30ch;
+      margin: 0;
+      color: #e1e3df;
+      font-size: clamp(.85rem, 1.42vw, 1.1rem);
+      line-height: 1.45;
+    }
+    @media (max-width: 640px) and (orientation: portrait) {
+      .profile {
+        top: auto;
+        bottom: 7vh;
+        left: 7vw;
+        width: 86vw;
+      }
+      .profile h1 { margin-bottom: 12px; font-size: clamp(2.3rem, 10vw, 4rem); }
+    }
+    /* 提示层跟随三维物件，圆圈向外扩散并逐渐淡出。 */
+    .hotspots { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+    .hotspot {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 22px;
+      height: 22px;
+      margin: -11px 0 0 -11px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, .92);
+      background: radial-gradient(circle, white 0 2px, transparent 3px);
+      box-shadow: 0 0 6px rgba(23, 29, 31, .65);
+    }
+    .hotspot::before, .hotspot::after {
+      content: "";
+      position: absolute;
+      inset: -2px;
+      border: 1.5px solid white;
+      border-radius: 50%;
+      animation: ripple 1.9s ease-out infinite;
+    }
+    .hotspot::after { animation-delay: -.95s; }
+    @keyframes ripple {
+      0% { transform: scale(.68); opacity: .85; }
+      100% { transform: scale(2.45); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .hotspot::before, .hotspot::after { animation: none; opacity: 0; }
+    }
+  </style>
 </head>
 <body>
-  <main>
-    <header>
-      <h1>我的工作室</h1>
-      <p>拖动旋转 · 滚轮缩放 · 点击房间里的物品探索作品</p>
-    </header>
-    <section class="viewport" aria-label="可旋转的三维工作室">
-      <!-- 三维场景。模型由页面末尾的脚本加载。 -->
-      <a-scene embedded background="color: #314742"
-        renderer="colorManagement: true; antialias: true"
-        xr-mode-ui="enabled: false" loading-screen="enabled: false"
-        light="defaultLightsEnabled: false">
-        <!-- 环境补光；GLB 自带主光源。 -->
-        <a-entity light="type: ambient; color: #dcebee; intensity: 0.65"></a-entity>
-        <a-entity id="view" camera="fov: 38; near: 0.1; far: 80"
-          look-controls="enabled: false" wasd-controls="enabled: false"></a-entity>
-        <a-entity id="room"></a-entity>
-      </a-scene>
-      <p id="status" role="status">正在加载工作室…</p>
-      <div class="view-tools" aria-label="视角控制">
-        <button id="zoom-out" type="button" aria-label="缩小" disabled>−</button>
-        <button id="zoom-in" type="button" aria-label="放大" disabled>+</button>
-        <button id="reset" type="button" disabled>重置视角</button>
-      </div>
-    </section>
-    <nav aria-label="作品分类">
-      <button type="button" data-section="games">游戏作品</button>
-      <button type="button" data-section="music">音乐交互</button>
-      <button type="button" data-section="archive">作品档案</button>
-      <button type="button" data-section="visuals">视觉设计</button>
-    </nav>
-  </main>
-  <!-- 电脑、电吉他、书架和海报共用这个作品弹窗。 -->
-  <dialog id="projects" aria-labelledby="section-title">
-    <form method="dialog"><button type="submit" autofocus>关闭</button></form>
-    <h2 id="section-title"></h2>
-    <ul id="project-list"></ul>
-  </dialog>
+  <a-scene
+    background="color: #3e484b"
+    light="defaultLightsEnabled: false"
+    loading-screen="enabled: false"
+    xr-mode-ui="enabled: false"
+    keyboard-shortcuts="enterVR: false"
+    renderer="antialias: true; colorManagement: true; toneMapping: ACESFilmic; exposure: 1"
+    shadow="enabled: true; type: pcf">
+    <a-entity camera="fov: 36; near: 0.1; far: 60"
+      look-controls="enabled: false" wasd-controls="enabled: false"></a-entity>
+    <a-entity id="room" visible="false"></a-entity>
+  </a-scene>
+
+  <div class="hotspots" aria-hidden="true">
+    <span class="hotspot" data-hotspot="Computer" hidden></span>
+    <span class="hotspot" data-hotspot="ElectricGuitar" hidden></span>
+    <span class="hotspot" data-hotspot="Bookshelf" hidden></span>
+  </div>
+
+  <!-- 可以在这里直接修改姓名和个人简介。 -->
+  <section class="profile" aria-labelledby="profile-name">
+    <h1 id="profile-name">Yiyi Liu</h1>
+    <p class="label">Personal Profile</p>
+    <p class="bio">Game Designer · Environment Designer · Interaction Designer</p>
+  </section>
+
   <script>
-'use strict';
+    const THREE = AFRAME.THREE;
+    const scene = document.querySelector('a-scene');
+    const room = document.querySelector('#room');
+    const profile = document.querySelector('.profile');
+    const compactLayout = matchMedia('(max-width: 640px) and (orientation: portrait)');
+    let modelReadyAt = null;
+    let studioModel = null;
 
-// 把 url 从空字符串改为真实链接，例如 './projects/my-game.html'。
-const projects = {
-  games: { title: '游戏作品', entries: [
-    { name: 'Tell Through Time: A Feline’s Tale', url: '' },
-    { name: 'Reflection is Reality', url: '' }
-  ] },
-  music: { title: '音乐交互', entries: [
-    { name: 'Guitar Projection Mapping', url: '' },
-    { name: 'Living Frequencies', url: '' }
-  ] },
-  archive: { title: '作品档案', entries: [
-    { name: '添加你的作品档案', url: '' }
-  ] },
-  visuals: { title: '视觉设计', entries: [
-    { name: '添加你的视觉设计项目', url: '' }
-  ] }
-};
-
-const dialog = document.querySelector('#projects');
-// 根据点击的物件，填充作品列表并打开弹窗。
-function openProjects(key) {
-  const project = projects[key];
-  if (!project || dialog.open) return;
-  document.querySelector('#section-title').textContent = project.title;
-  const items = project.entries.map(({ name, url }) => {
-    const item = document.createElement('li');
-    if (url) {
-      const link = document.createElement('a');
-      link.href = url;
-      link.textContent = name;
-      item.append(link);
-    } else {
-      item.textContent = name;
-    }
-    return item;
-  });
-  document.querySelector('#project-list').replaceChildren(...items);
-  dialog.showModal();
-}
-for (const button of document.querySelectorAll('[data-section]')) {
-  button.addEventListener('click', () => openProjects(button.dataset.section));
-}
-
-const status = document.querySelector('#status');
-if (window.AFRAME) {
-  startStudio(AFRAME.THREE);
-} else {
-  status.textContent = 'A-Frame 加载失败，请检查网络后刷新。';
-}
-
-function startStudio(THREE) {
-  const scene = document.querySelector('a-scene');
-  const room = document.querySelector('#room');
-  const buttons = document.querySelectorAll('.view-tools button');
-  const raycaster = new THREE.Raycaster();
-  const pointer = new THREE.Vector2();
-  const target = new THREE.Vector3(0, 1.15, 0);
-  const initial = { azimuth: 0.63, elevation: 0.43, zoom: 1 };
-  const orbit = { ...initial };
-  let model;
-  let drag;
-
-  // 相机围绕房间中心转动；窄屏时自动拉远，避免裁掉房间。
-  function updateCamera() {
-    const camera = scene.camera;
-    const baseDistance = 12 * Math.max(1, 1.12 / camera.aspect);
-    const distance = baseDistance * orbit.zoom;
-    const horizontal = distance * Math.cos(orbit.elevation);
-    camera.position.set(
-      target.x + horizontal * Math.sin(orbit.azimuth),
-      target.y + distance * Math.sin(orbit.elevation),
-      target.z + horizontal * Math.cos(orbit.azimuth)
-    );
-    camera.lookAt(target);
-    camera.updateMatrixWorld();
-  }
-
-  function zoomBy(factor) {
-    orbit.zoom = THREE.MathUtils.clamp(orbit.zoom * factor, 0.58, 1.55);
-    updateCamera();
-  }
-
-  // 把鼠标或触摸位置换算为画布坐标，再用射线识别 GLB 节点。
-  function actionAt(event) {
-    if (!model) return;
-    const rect = scene.canvas.getBoundingClientRect();
-    pointer.set(
-      2 * (event.clientX - rect.left) / rect.width - 1,
-      1 - 2 * (event.clientY - rect.top) / rect.height
-    );
-    raycaster.setFromCamera(pointer, scene.camera);
-    // 只检查最前面的命中，避免透过家具点击后方物件。
-    const hits = raycaster.intersectObject(model, true);
-    for (let node = hits[0]?.object; node; node = node.parent) {
-      const action = node.userData.portfolioAction;
-      if (Object.hasOwn(projects, action)) return action;
-      if (node === model) break;
-    }
-  }
-
-  function attachControls() {
-    const canvas = scene.canvas;
-    updateCamera();
-    scene.addEventListener('rendererresize', updateCamera);
-    document.querySelector('#zoom-in').addEventListener('click', () => zoomBy(0.85));
-    document.querySelector('#zoom-out').addEventListener('click', () => zoomBy(1.18));
-    document.querySelector('#reset').addEventListener('click', () => {
-      Object.assign(orbit, initial);
-      updateCamera();
+    // 忽略 GLB 自带的灯光，避免导入后亮度叠加、材质颜色被冲白。
+    room.addEventListener('model-loaded', ({ detail: { model } }) => {
+      const embeddedLights = [];
+      model.traverse(object => {
+        if (object.isLight) embeddedLights.push(object);
+        if (object.isMesh) {
+          object.castShadow = true;
+          object.receiveShadow = true;
+        }
+      });
+      for (const light of embeddedLights) light.removeFromParent();
+      studioModel = model;
+      modelReadyAt = performance.now();
+      room.setAttribute('visible', true);
     });
-
-    // 拖动超过 6 像素才旋转，短按或轻点则打开作品列表。
-    canvas.addEventListener('pointerdown', event => {
-      if (!model || !event.isPrimary || event.button !== 0) return;
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
-      canvas.setPointerCapture(event.pointerId);
+    room.addEventListener('model-error', event => {
+      console.error('无法加载同目录中的 portfolio-studio.glb', event.detail);
     });
-    canvas.addEventListener('pointermove', event => {
-      if (!drag) {
-        canvas.style.cursor = actionAt(event) ? 'pointer' : 'grab';
-        return;
+    room.setAttribute('gltf-model', 'url(./portfolio-studio.glb)');
+
+    function setupScene() {
+      // 半球光轻抬暗部。暖色主光从房间开口照入，冷色侧光补出轮廓。
+      const ambient = new THREE.HemisphereLight(0xe3edf0, 0xb6a08d, 1.28);
+      const key = new THREE.DirectionalLight(0xffedd7, 2.6);
+      key.position.set(1.8, 7, 5);
+      key.target.position.set(0, 0.7, 0);
+      key.castShadow = true;
+      key.shadow.mapSize.set(2048, 2048);
+      key.shadow.bias = -0.00025;
+      key.shadow.normalBias = 0.025;
+      key.shadow.radius = 2;
+      Object.assign(key.shadow.camera, {
+        left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 20
+      });
+      key.shadow.camera.updateProjectionMatrix();
+      const fill = new THREE.DirectionalLight(0xb6ddf7, 0.55);
+      fill.position.set(-3, 4, 1.5);
+      scene.object3D.add(ambient, key, key.target, fill);
+
+      // 从剖面的开口俯看房间，窄屏时拉远，尽量保留完整的房间轮廓。
+      const camera = scene.camera;
+      const center = new THREE.Vector3(0, 1.15, 0);
+      const canvas = scene.canvas;
+      let azimuth = Math.atan2(8, 10.7);
+      let elevation = Math.atan2(5.9, Math.hypot(8, 10.7));
+      let targetAzimuth = azimuth;
+      let targetElevation = elevation;
+      let drag = null;
+      let velocityX = 0;
+      let velocityY = 0;
+
+      const minElevation = 0.16;
+      const maxElevation = 1.2;
+      const sensitivity = 0.006;
+      const idleDelay = 3000;
+      const introHold = 2000;
+      const introDuration = 1100;
+      const viewCenter = new THREE.Vector3();
+      let introProgress = 0;
+
+      // 在 GLB 里以米为单位标记三件家具的正面。z 轴朝房间开口。
+      const hotspots = [
+        ['Computer', -1.14, 1.35, -1.28],
+        ['ElectricGuitar', 1.33, .52, -1.24],
+        ['Bookshelf', 2.39, 1.33, -1.34]
+      ].map(([name, x, y, z]) => ({
+        element: document.querySelector('[data-hotspot="' + name + '"]'),
+        anchor: new THREE.Vector3(x, y, z),
+        blocked: false
+      }));
+      const hotspotRay = new THREE.Raycaster();
+      const rayDirection = new THREE.Vector3();
+      const cameraPoint = new THREE.Vector3();
+      const worldPoint = new THREE.Vector3();
+      const projected = new THREE.Vector3();
+      let lastOcclusionCheck = -Infinity;
+
+      function updateHotspots(now) {
+        if (!studioModel || introProgress < 1) return;
+        const bounds = canvas.getBoundingClientRect();
+        const checkOcclusion = now - lastOcclusionCheck >= 100;
+        if (checkOcclusion) lastOcclusionCheck = now;
+        camera.getWorldPosition(cameraPoint);
+        for (const item of hotspots) {
+          worldPoint.copy(item.anchor);
+          room.object3D.localToWorld(worldPoint);
+          projected.copy(worldPoint).project(camera);
+          const inView = Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1 &&
+            projected.z >= -1 && projected.z <= 1;
+          if (inView && checkOcclusion) {
+            rayDirection.subVectors(worldPoint, cameraPoint);
+            const distance = rayDirection.length();
+            hotspotRay.set(cameraPoint, rayDirection.normalize());
+            hotspotRay.far = Math.max(0, distance - .025);
+            item.blocked = hotspotRay.intersectObject(studioModel, true).length > 0;
+          }
+          item.element.hidden = !inView || item.blocked;
+          if (!item.element.hidden) {
+            const x = bounds.left + (projected.x + 1) * bounds.width / 2;
+            const y = bounds.top + (1 - projected.y) * bounds.height / 2;
+            item.element.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+          }
+        }
       }
-      if (drag.id !== event.pointerId) return;
-      const dx = event.clientX - drag.x;
-      const dy = event.clientY - drag.y;
-      if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-      drag.moved = true;
-      drag.x = event.clientX;
-      drag.y = event.clientY;
-      canvas.style.cursor = 'grabbing';
-      orbit.azimuth = THREE.MathUtils.clamp(orbit.azimuth - dx * 0.008, 0, 1.38);
-      orbit.elevation = THREE.MathUtils.clamp(orbit.elevation + dy * 0.008, 0.14, 1.2);
-      updateCamera();
-    });
-    canvas.addEventListener('pointerup', event => {
-      if (drag?.id !== event.pointerId) return;
-      const action = drag.moved ? undefined : actionAt(event);
-      drag = undefined;
-      canvas.style.cursor = action ? 'pointer' : 'grab';
-      if (action) openProjects(action);
-    });
-    canvas.addEventListener('lostpointercapture', () => {
-      drag = undefined;
-      canvas.style.cursor = 'grab';
-    });
-    canvas.addEventListener('wheel', event => {
-      if (!model) return;
-      event.preventDefault();
-      zoomBy(Math.exp(Math.sign(event.deltaY) * 0.1));
-    }, { passive: false });
-  }
+      const idleSpeed = 0.052;
+      // 首次显示模型时立即巡游，有过手动操作后才等待 3 秒。
+      let lastInput = -Infinity;
+      let lastFrame = performance.now();
 
-  // 模型加载完成后开启视角控件，并隐藏加载提示。
-  room.addEventListener('model-loaded', event => {
-    model = event.detail.model;
-    status.hidden = true;
-    for (const button of buttons) button.disabled = false;
-  });
-  room.addEventListener('model-error', () => {
-    status.textContent = '模型加载失败，请确认 GLB 文件与 index.html 位于同一个文件夹。';
-  });
-  if (location.protocol === 'file:') {
-    status.textContent = '请用本地服务器打开页面，例如 VS Code 的 Live Server。';
-    return;
-  }
-  if (scene.hasLoaded) attachControls();
-  else scene.addEventListener('loaded', attachControls, { once: true });
-  // GLB 模型和 index.html 放在同一文件夹，路径从当前页面开始。
-  room.setAttribute('gltf-model', 'url(./portfolio-studio.glb)');
-}
+      function frameRoom() {
+        // 相机沿屏幕横轴向左平移，房间看起来向右移动。灯光仍固定在场景中。
+        const distance = Math.max(11.7, 13.2 / camera.aspect) * (1 + 0.11 * introProgress);
+        const halfWidth = distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+        const offset = halfWidth * (compactLayout.matches ? 0.05 : 0.36) * introProgress;
+        viewCenter.set(center.x - offset * Math.cos(azimuth), center.y, center.z + offset * Math.sin(azimuth));
+        const horizontal = distance * Math.cos(elevation);
+        camera.position.set(
+          viewCenter.x + horizontal * Math.sin(azimuth),
+          viewCenter.y + distance * Math.sin(elevation),
+          viewCenter.z + horizontal * Math.cos(azimuth)
+        );
+        camera.lookAt(viewCenter);
+        camera.updateMatrixWorld();
+      }
+
+      // 简介和模型共用同一段动画进度，避免淡入与右移错开。
+      function revealProfile(progress) {
+        const fade = THREE.MathUtils.clamp((progress - 0.12) / 0.88, 0, 1);
+        const travel = (1 - fade) * 14;
+        profile.style.visibility = fade > 0 ? 'visible' : 'hidden';
+        profile.style.opacity = fade;
+        profile.style.transform = compactLayout.matches
+          ? 'translateY(' + travel + 'px)'
+          : 'translate(' + (-travel) + 'px, -50%)';
+      }
+      compactLayout.addEventListener('change', () => {
+        frameRoom();
+        revealProfile(introProgress);
+      });
+
+      function moveTarget(horizontal, vertical) {
+        targetAzimuth += horizontal;
+        targetElevation = THREE.MathUtils.clamp(targetElevation + vertical, minElevation, maxElevation);
+      }
+
+      frameRoom();
+      scene.addEventListener('rendererresize', frameRoom);
+
+      // 左右拖动改变方位，上下拖动改变俯视角，相机逐帧平滑跟随。
+      canvas.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        lastInput = performance.now();
+        drag = { id: event.pointerId, x: event.clientX, y: event.clientY, time: lastInput };
+        targetAzimuth = azimuth;
+        targetElevation = elevation;
+        velocityX = velocityY = 0;
+        canvas.setPointerCapture(event.pointerId);
+        canvas.classList.add('is-dragging');
+      });
+      canvas.addEventListener('pointermove', event => {
+        if (drag?.id !== event.pointerId) return;
+        const now = performance.now();
+        const dt = Math.max((now - drag.time) / 1000, 0.008);
+        const horizontal = -(event.clientX - drag.x) * sensitivity;
+        const vertical = (event.clientY - drag.y) * sensitivity;
+        moveTarget(horizontal, vertical);
+        const weight = 1 - Math.exp(-dt * 32);
+        velocityX += (horizontal / dt - velocityX) * weight;
+        velocityY += (vertical / dt - velocityY) * weight;
+        Object.assign(drag, { x: event.clientX, y: event.clientY, time: now });
+      });
+      function endDrag(event) {
+        if (drag?.id !== event.pointerId) return;
+        lastInput = performance.now();
+        // 慢慢停住再松手时，不再追加惯性。快速甩动也只滑一小段。
+        const moving = event.type === 'pointerup' && lastInput - drag.time < 95;
+        velocityX = moving ? THREE.MathUtils.clamp(velocityX * 0.48, -1.7, 1.7) : 0;
+        velocityY = moving ? THREE.MathUtils.clamp(velocityY * 0.48, -1.25, 1.25) : 0;
+        drag = null;
+        canvas.classList.remove('is-dragging');
+      }
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+      canvas.addEventListener('lostpointercapture', endDrag);
+
+      function animateCamera(now) {
+        const dt = Math.min((now - lastFrame) / 1000, 0.05);
+        lastFrame = now;
+        if (!drag) {
+          // 指数衰减让惯性自然停下，并让不同刷新率下的滑动距离一致。
+          const decay = Math.exp(-dt * 7);
+          const travel = (1 - decay) / 7;
+          moveTarget(velocityX * travel, velocityY * travel);
+          velocityX *= decay;
+          velocityY *= decay;
+          if (modelReadyAt !== null && now - lastInput >= idleDelay) {
+            moveTarget(idleSpeed * dt, 0);
+          }
+        }
+
+        // 从模型真正显示时计时，加载慢时也能先完整居中两秒。
+        const introTime = modelReadyAt === null ? 0 : now - modelReadyAt - introHold;
+        const t = THREE.MathUtils.clamp(introTime / introDuration, 0, 1);
+        const nextIntro = t * t * (3 - 2 * t);
+        const follow = 1 - Math.exp(-dt * 19);
+        const nextAzimuth = azimuth + (targetAzimuth - azimuth) * follow;
+        const nextElevation = elevation + (targetElevation - elevation) * follow;
+        if (nextIntro !== introProgress || Math.abs(nextAzimuth - azimuth) +
+            Math.abs(nextElevation - elevation) > 0.000001) {
+          if (nextIntro !== introProgress) revealProfile(nextIntro);
+          introProgress = nextIntro;
+          azimuth = nextAzimuth;
+          elevation = nextElevation;
+          // 实际角度和目标角度一起归到同一圈，越过 360° 时保持连续。
+          const fullTurn = Math.PI * 2;
+          if (Math.abs(azimuth) >= fullTurn) {
+            const completedTurns = Math.trunc(azimuth / fullTurn) * fullTurn;
+            azimuth -= completedTurns;
+            targetAzimuth -= completedTurns;
+          }
+          frameRoom();
+        }
+        updateHotspots(now);
+        requestAnimationFrame(animateCamera);
+      }
+      requestAnimationFrame(animateCamera);
+    }
+
+    if (scene.hasLoaded) setupScene();
+    else scene.addEventListener('loaded', setupScene, { once: true });
   </script>
 </body>
 </html>
-
