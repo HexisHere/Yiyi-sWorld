@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#192925">
+  <title>Elsewhere</title>
+  <style>
+/* 页面配色、字体与基础布局。 */
+:root {
+  font: 16px/1.5 system-ui, "Microsoft YaHei", sans-serif;
+  color: #fcf1dc;
+  background: #192925;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(1120px, 100% - 32px); margin: 28px auto; }
+header { margin-bottom: 16px; }
+h1 { font-size: clamp(1.65rem, 5vw, 2.6rem); line-height: 1.1; margin: 0 0 10px; }
+header p { margin: 0; color: #c9d5cb; }
+/* 给三维画布留出空间，让视角按钮定位在右下角。 */
+.viewport {
+  position: relative;
+  height: clamp(330px, 70vh, 760px);
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid #6f8578;
+  background: #314742;
+}
+a-scene { display: block; width: 100%; height: 100%; }
+a-scene canvas { touch-action: none; cursor: grab; }
+.view-tools { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+#status { position: absolute; top: 10px; left: 12px; margin: 0; padding: 8px 12px; background: #192925; border-radius: 8px; }
+button {
+  font: inherit;
+  color: inherit;
+  background: #293d35;
+  border: 1px solid #748b7e;
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: #40594c; }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible, a:focus-visible { outline: 2px solid #ffbf83; outline-offset: 3px; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+dialog { width: min(470px, 100% - 32px); border: 1px solid #859c8c; border-radius: 16px; padding: 24px; color: inherit; background: #23362e; }
+dialog::backdrop { background: #10201dd9; }
+dialog form { float: right; }
+dialog h2 { margin: 4px 0 18px; }
+dialog li + li { margin-top: 12px; }
+dialog a { color: #ffcd99; }
+@media (max-width: 480px) {
+  main { width: calc(100% - 20px); margin: 16px auto; }
+  .viewport { height: 61vh; min-height: 300px; }
+}
+  </style>
+  <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
+
+</head>
+<body>
+  <main>
+    <header>
+      <h1>我的工作室</h1>
+      <p>拖动旋转 · 滚轮缩放 · 点击房间里的物品探索作品</p>
+    </header>
+    <section class="viewport" aria-label="可旋转的三维工作室">
+      <!-- 三维场景。模型由页面末尾的脚本加载。 -->
+      <a-scene embedded background="color: #314742"
+        renderer="colorManagement: true; antialias: true"
+        xr-mode-ui="enabled: false" loading-screen="enabled: false"
+        light="defaultLightsEnabled: false">
+        <!-- 环境补光；GLB 自带主光源。 -->
+        <a-entity light="type: ambient; color: #dcebee; intensity: 0.65"></a-entity>
+        <a-entity id="view" camera="fov: 38; near: 0.1; far: 80"
+          look-controls="enabled: false" wasd-controls="enabled: false"></a-entity>
+        <a-entity id="room"></a-entity>
+      </a-scene>
+      <p id="status" role="status">正在加载工作室…</p>
+      <div class="view-tools" aria-label="视角控制">
+        <button id="zoom-out" type="button" aria-label="缩小" disabled>−</button>
+        <button id="zoom-in" type="button" aria-label="放大" disabled>+</button>
+        <button id="reset" type="button" disabled>重置视角</button>
+      </div>
+    </section>
+    <nav aria-label="作品分类">
+      <button type="button" data-section="games">游戏作品</button>
+      <button type="button" data-section="music">音乐交互</button>
+      <button type="button" data-section="archive">作品档案</button>
+      <button type="button" data-section="visuals">视觉设计</button>
+    </nav>
+  </main>
+  <!-- 电脑、电吉他、书架和海报共用这个作品弹窗。 -->
+  <dialog id="projects" aria-labelledby="section-title">
+    <form method="dialog"><button type="submit" autofocus>关闭</button></form>
+    <h2 id="section-title"></h2>
+    <ul id="project-list"></ul>
+  </dialog>
+  <script>
+'use strict';
+
+// 把 url 从空字符串改为真实链接，例如 './projects/my-game.html'。
+const projects = {
+  games: { title: '游戏作品', entries: [
+    { name: 'Tell Through Time: A Feline’s Tale', url: '' },
+    { name: 'Reflection is Reality', url: '' }
+  ] },
+  music: { title: '音乐交互', entries: [
+    { name: 'Guitar Projection Mapping', url: '' },
+    { name: 'Living Frequencies', url: '' }
+  ] },
+  archive: { title: '作品档案', entries: [
+    { name: '添加你的作品档案', url: '' }
+  ] },
+  visuals: { title: '视觉设计', entries: [
+    { name: '添加你的视觉设计项目', url: '' }
+  ] }
+};
+
+const dialog = document.querySelector('#projects');
+// 根据点击的物件，填充作品列表并打开弹窗。
+function openProjects(key) {
+  const project = projects[key];
+  if (!project || dialog.open) return;
+  document.querySelector('#section-title').textContent = project.title;
+  const items = project.entries.map(({ name, url }) => {
+    const item = document.createElement('li');
+    if (url) {
+      const link = document.createElement('a');
+      link.href = url;
+      link.textContent = name;
+      item.append(link);
+    } else {
+      item.textContent = name;
+    }
+    return item;
+  });
+  document.querySelector('#project-list').replaceChildren(...items);
+  dialog.showModal();
+}
+for (const button of document.querySelectorAll('[data-section]')) {
+  button.addEventListener('click', () => openProjects(button.dataset.section));
+}
+
+const status = document.querySelector('#status');
+if (window.AFRAME) {
+  startStudio(AFRAME.THREE);
+} else {
+  status.textContent = 'A-Frame 加载失败，请检查网络后刷新。';
+}
+
+function startStudio(THREE) {
+  const scene = document.querySelector('a-scene');
+  const room = document.querySelector('#room');
+  const buttons = document.querySelectorAll('.view-tools button');
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const target = new THREE.Vector3(0, 1.15, 0);
+  const initial = { azimuth: 0.63, elevation: 0.43, zoom: 1 };
+  const orbit = { ...initial };
+  let model;
+  let drag;
+
+  // 相机围绕房间中心转动；窄屏时自动拉远，避免裁掉房间。
+  function updateCamera() {
+    const camera = scene.camera;
+    const baseDistance = 12 * Math.max(1, 1.12 / camera.aspect);
+    const distance = baseDistance * orbit.zoom;
+    const horizontal = distance * Math.cos(orbit.elevation);
+    camera.position.set(
+      target.x + horizontal * Math.sin(orbit.azimuth),
+      target.y + distance * Math.sin(orbit.elevation),
+      target.z + horizontal * Math.cos(orbit.azimuth)
+    );
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+  }
+
+  function zoomBy(factor) {
+    orbit.zoom = THREE.MathUtils.clamp(orbit.zoom * factor, 0.58, 1.55);
+    updateCamera();
+  }
+
+  // 把鼠标或触摸位置换算为画布坐标，再用射线识别 GLB 节点。
+  function actionAt(event) {
+    if (!model) return;
+    const rect = scene.canvas.getBoundingClientRect();
+    pointer.set(
+      2 * (event.clientX - rect.left) / rect.width - 1,
+      1 - 2 * (event.clientY - rect.top) / rect.height
+    );
+    raycaster.setFromCamera(pointer, scene.camera);
+    // 只检查最前面的命中，避免透过家具点击后方物件。
+    const hits = raycaster.intersectObject(model, true);
+    for (let node = hits[0]?.object; node; node = node.parent) {
+      const action = node.userData.portfolioAction;
+      if (Object.hasOwn(projects, action)) return action;
+      if (node === model) break;
+    }
+  }
+
+  function attachControls() {
+    const canvas = scene.canvas;
+    updateCamera();
+    scene.addEventListener('rendererresize', updateCamera);
+    document.querySelector('#zoom-in').addEventListener('click', () => zoomBy(0.85));
+    document.querySelector('#zoom-out').addEventListener('click', () => zoomBy(1.18));
+    document.querySelector('#reset').addEventListener('click', () => {
+      Object.assign(orbit, initial);
+      updateCamera();
+    });
+
+    // 拖动超过 6 像素才旋转，短按或轻点则打开作品列表。
+    canvas.addEventListener('pointerdown', event => {
+      if (!model || !event.isPrimary || event.button !== 0) return;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+      canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener('pointermove', event => {
+      if (!drag) {
+        canvas.style.cursor = actionAt(event) ? 'pointer' : 'grab';
+        return;
+      }
+      if (drag.id !== event.pointerId) return;
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+      drag.moved = true;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      canvas.style.cursor = 'grabbing';
+      orbit.azimuth = THREE.MathUtils.clamp(orbit.azimuth - dx * 0.008, 0, 1.38);
+      orbit.elevation = THREE.MathUtils.clamp(orbit.elevation + dy * 0.008, 0.14, 1.2);
+      updateCamera();
+    });
+    canvas.addEventListener('pointerup', event => {
+      if (drag?.id !== event.pointerId) return;
+      const action = drag.moved ? undefined : actionAt(event);
+      drag = undefined;
+      canvas.style.cursor = action ? 'pointer' : 'grab';
+      if (action) openProjects(action);
+    });
+    canvas.addEventListener('lostpointercapture', () => {
+      drag = undefined;
+      canvas.style.cursor = 'grab';
+    });
+    canvas.addEventListener('wheel', event => {
+      if (!model) return;
+      event.preventDefault();
+      zoomBy(Math.exp(Math.sign(event.deltaY) * 0.1));
+    }, { passive: false });
+  }
+
+  // 模型加载完成后开启视角控件，并隐藏加载提示。
+  room.addEventListener('model-loaded', event => {
+    model = event.detail.model;
+    status.hidden = true;
+    for (const button of buttons) button.disabled = false;
+  });
+  room.addEventListener('model-error', () => {
+    status.textContent = '模型加载失败，请确认 GLB 文件与 index.html 位于同一个文件夹。';
+  });
+  if (location.protocol === 'file:') {
+    status.textContent = '请用本地服务器打开页面，例如 VS Code 的 Live Server。';
+    return;
+  }
+  if (scene.hasLoaded) attachControls();
+  else scene.addEventListener('loaded', attachControls, { once: true });
+  // GLB 模型和 index.html 放在同一文件夹，路径从当前页面开始。
+  room.setAttribute('gltf-model', 'url(./portfolio-studio.glb)');
+}
+  </script>
+</body>
+</html>
+
